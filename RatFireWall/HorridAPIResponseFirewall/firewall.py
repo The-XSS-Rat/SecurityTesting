@@ -19,13 +19,16 @@ def proxy_request(path):
     if request.method == 'GET':
         response = requests.get(f'{PROXY_API_BASE_URL}/{path}', params=request.args)
     elif request.method == 'POST':
-        response = requests.post(f'{PROXY_API_BASE_URL}/{path}', json=request.json)
+        response = requests.post(f'{PROXY_API_BASE_URL}/{path}', json=(request.get_json(silent=True) or {}))
     elif request.method == 'PUT':
-        response = requests.put(f'{PROXY_API_BASE_URL}/{path}', json=request.json)
+        response = requests.put(f'{PROXY_API_BASE_URL}/{path}', json=(request.get_json(silent=True) or {}))
     elif request.method == 'DELETE':
         response = requests.delete(f'{PROXY_API_BASE_URL}/{path}', params=request.args)
-    
-    if response.status_code == 200 and response.headers['Content-Type'] == 'application/json':
+    else:
+        return jsonify({"error": "Method not allowed"}), 405
+
+    content_type = response.headers.get('Content-Type', '').lower()
+    if response.status_code == 200 and 'application/json' in content_type:
         json_data = response.json()
         if inspect_response(json_data):
             return jsonify({"error": "Forbidden content in response"}), 403

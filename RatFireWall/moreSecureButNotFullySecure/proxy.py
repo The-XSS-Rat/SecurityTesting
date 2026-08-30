@@ -1,31 +1,60 @@
+"""RatFireWall proxy -- a mitmproxy addon that blocks suspicious traffic.
+
+Run (mitmproxy-recommended)::
+
+    mitmdump -s proxy.py            # needs: pip install mitmproxy
+
+Note (was broken before): mitmproxy addons are *loaded* by the mitmproxy
+process (``mitmdump -s``), not run as a standalone ``python`` script. The old
+code's trailing ``proxy.run`` was both missing parentheses and calling a method
+that does not exist, so the proxy could never start. The proper mechanism is the
+module-level ``addons`` list below; mitmproxy inspects it after import.
+
+You can also import the addon for tests / in-process use::
+
+    from proxy import Proxy, addons
+"""
+
+from __future__ import annotations
+
 from mitmproxy import http
-from rules import rules
+
+from rules import rules as DEFAULT_RULES
+
 
 class Proxy:
-    def __init__(self, rules):
-        self.rules = rules
+    """A mitmproxy addon that answers 403 to any request/response a Rule flags."""
 
+    def __init__(self, rules=None):
+        self.rules = list(rules if rules is not None else DEFAULT_RULES)
+
+    # -- mitmproxy hooks -------------------------------------------------------
     def request(self, flow: http.HTTPFlow) -> None:
-        # Check if the request matches any of the rules
         for rule in self.rules:
             if rule.matches_request(flow.request):
-                # If the request matches the rule, block it
-                flow.response = http.HTTPResponse.make(
-                    403, "Forbidden",
-                    {"Content-Type": "text/html"},
-                    b"Blocked by rule: %s" % rule.rule_name.encode('utf-8')
-                )
+                self._block(flow, rule)
+                return  # once blocked, stop evaluating rules
 
     def response(self, flow: http.HTTPFlow) -> None:
-        # Check if the response matches any of the rules
         for rule in self.rules:
             if rule.matches_response(flow.request, flow.response):
-                # If the response matches the rule, block it
-                flow.response = http.HTTPResponse.make(
-                    403, "Forbidden",
-                    {"Content-Type": "text/html"},
-                    b"Blocked by rule: %s" % rule.rule_name.encode('utf-8')
-                )
+                self._block(flow, rule)
+                return
 
-proxy = Proxy(rules)
-proxy.run
+    # -- helpers ---------------------------------------------------------------
+    def _block(self, flow: http.HTTPFlow, rule) -> None:
+        flow.response = http.HTTPResponse.make(
+            403,
+            "Forbidden",
+            {"Content-Type": "text/html"},
+            b"Blocked by rule: %s" % (rule.rule_name or "").encode("utf-8"),
+        )
+
+
+# The instance mitmproxy loads. Expose the class too so tests/embedders can
+# construct their own.
+addons = [Proxy()]
+
+
+if __name__ == "__main__":
+    print(__doc__)

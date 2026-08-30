@@ -1,23 +1,52 @@
-# API Proxy
-This is a Python proxy that intercepts incoming HTTP requests and responses and applies a set of rules to block suspicious traffic. The proxy uses the mitmproxy library to intercept and modify HTTP traffic.
+# RatFireWall — API Proxy / Firewall
 
-# Usage
-To use the proxy, you need to have Python 3 installed on your system. You also need to install the mitmproxy library by running the following command:
+A Python mitmproxy addon that intercepts incoming HTTP requests and responses
+and blocks suspicious traffic by applying a set of rules.
 
-`pip install mitmproxy`
+## Usage
 
-Once you have the mitmproxy library installed, you can run the proxy by executing the proxy.py script:
+You need Python 3 and mitmproxy (older instructions said `python proxy.py`;
+mitmproxy addons are **loaded by the proxy process**, not run standalone):
 
-`python proxy.py`
+```bash
+pip install mitmproxy
+cd RatFireWall/moreSecureButNotFullySecure
+mitmdump -s proxy.py
+```
 
-The proxy will start listening for incoming HTTP traffic on port 8080. To use the proxy, you need to configure your client to use the proxy server. The exact steps for doing this depend on your client application.
+The proxy listens on HTTP port 8080 and blocks traffic that matches a rule
+(403 response). Point an HTTP client or browser at
+`http://localhost:8080` as its proxy to intercept it.
 
-# Security Considerations
-While this proxy can be useful for blocking suspicious traffic during development and testing, it is not secure enough for use in production environments.
+The top-level `RatFireWall/firewall.py` is a convenience wrapper that loads the
+same addon (you can run `mitmdump -s firewall.py` from the `RatFireWall` dir).
 
-- For example, the current implementation only blocks requests containing <script> tags. However, an attacker could easily circumvent this rule by using a different tag such as <img> with a src attribute that contains malicious code.
-- Additionally, an attacker could bypass the user-agent blocking rule by sending a request with a custom header that replaces the user-agent value.
-- To make this proxy more secure for production use, you would need to implement more advanced security measures such as input validation, authentication, and encryption.
+To inspect what rules are active, see
+`moreSecureButNotFullySecure/rules.py` — particularly the default
+`rules = [...]` list. Configuration is inline Python: edit the list.
 
-# Contributing
-If you have any suggestions or improvements for this proxy, feel free to submit a pull request or open an issue. We welcome contributions from the community!
+`HorridAPIResponseFirewall/` is a separate, Flask-based variant that proxies an
+upstream API and strips responses containing forbidden keywords; see its own
+`readme.md`.
+
+## Run the tests
+
+```bash
+cd RatFireWall
+python test_firewall.py     # 35 checks: rules, proxy addon, attack patterns
+```
+
+## Security considerations
+
+This is a learning/development firewall, **not** a production WAF. The default
+rule set is deliberately small and its attack-signature list is a conservative
+subset — absence of a match does not mean a request is safe. For production,
+put a real WAF in front, validate inputs, and never ship the default
+`"my-api-key"` / `"...jwt-token"` credentials. The `"Require ..."` rules gate
+access via allowlists (missing/wrong header blocks); the `"Block ..."` rules
+use blocklists (matching header/body blocks).
+
+## Contributing
+
+Pull requests welcome. Keep the existing `Rule` semantics (blocklist vs
+allowlist) and extend `test_firewall.py` when you change matching behaviour.

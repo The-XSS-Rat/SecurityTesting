@@ -1,38 +1,34 @@
-class Proxy:
-    def __init__(self, rules):
-        self.rules = rules
+"""RatFireWall -- top-level proxy addon.
 
-    def request(self, flow: http.HTTPFlow) -> None:
-        # Check if the request matches any of the rules
-        for rule in self.rules:
-            if rule.matches_request(flow.request):
-                # If the request matches the rule, block it
-                flow.response = http.HTTPResponse.make(
-                    403, "Forbidden",
-                    {"Content-Type": "text/html"},
-                    b"Blocked by rule: %s" % rule.rule_name.encode('utf-8')
-                )
+Convenience wrapper around the implementation in
+``moreSecureButNotFullySecure/`` (which lives there because the original repo
+kept two variants of this idea). This file used to be a broken duplicate:
+it referenced ``http.HTTPFlow`` / ``Rule`` and ``proxy.run`` without importing
+any of them, so it could not even be imported. It now re-exports the working
+addon.
 
-    def response(self, flow: http.HTTPFlow) -> None:
-        # Check if the response matches any of the rules
-        for rule in self.rules:
-            if rule.matches_response(flow.request, flow.response):
-                # If the response matches the rule, block it
-                flow.response = http.HTTPResponse.make(
-                    403, "Forbidden",
-                    {"Content-Type": "text/html"},
-                    b"Blocked by rule: %s" % rule.rule_name.encode('utf-8')
-                )
+Run::
 
-# Block requests with user agent containing "curl"
-rule1 = Rule("Block cURL requests", request_headers={"User-Agent": "curl"})
+    mitmdump -s firewall.py          # needs: pip install mitmproxy
+"""
 
-# Block responses with a "Set-Cookie" header
-rule2 = Rule("Block Set-Cookie responses", response_headers={"Set-Cookie": "*"})
+from __future__ import annotations
 
-# Block requests containing <script> tags
-rule3 = Rule("Block requests containing <script> tags", block_script_tag=True)
+import os
+import sys
 
-rules = [rule1, rule2, rule3]
-proxy = Proxy(rules)
-proxy.run()
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_IMPL = os.path.join(_HERE, "moreSecureButNotFullySecure")
+if _IMPL not in sys.path:
+    sys.path.insert(0, _IMPL)
+
+from proxy import Proxy, addons                      # noqa: E402  (path bootstrap)
+from rules import Rule, rules as default_rules       # noqa: E402
+
+__all__ = ["Proxy", "Rule", "addons", "default_rules"]
+
+
+if __name__ == "__main__":
+    from mitmproxy import __doc__ as _mitm
+    print("RatFireWall addon loaded via `mitmdump -s firewall.py`.")
+    print("See moreSecureButNotFullySecure/proxy.py for usage.")
